@@ -1,0 +1,22 @@
+npm i better-auth
+npm i mongodb
+npm i @better-auth/mongo-adapter
+
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=
+
+src/lib/auth.ts
+src/lib/auth-client.ts
+
+/app/api/auth/[...all]/route.ts
+
+npm install dotenv
+
+
+echo "# hire-loop-client" >> README.md
+git init
+git add README.md
+git commit -m "first commit"
+git branch -M main
+git remote add origin https://github.com/khurshida333/hire-loop-client.git
+git push -u origin main
