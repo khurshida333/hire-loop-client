@@ -1,11 +1,6 @@
 import Image from "next/image"
 import Link from "next/link"
-import {
-  ArrowRightIcon,
-  MapPinIcon,
-  SearchIcon,
-  SparklesIcon,
-} from "lucide-react"
+import { MapPinIcon, SearchIcon, SparklesIcon } from "lucide-react"
 
 import globe from "@/app/images/globe.png"
 import { buttonVariants } from "@/components/ui/button"
@@ -21,9 +16,9 @@ const popularSearches = [
 
 const searchButtonClassName = cn(
   buttonVariants({ size: "lg" }),
-  "h-12 w-full gap-2 rounded-xl bg-brand px-6 text-base font-semibold text-brand-foreground",
+  "h-12 w-full gap-2 rounded-xl bg-brand px-0 text-base font-semibold text-brand-foreground",
   "shadow-[inset_0_3px_10px_0_rgba(255,255,255,0.2),0_12px_32px_-12px_rgba(92,83,254,0.9)]",
-  "hover:bg-brand-hover sm:w-auto"
+  "hover:bg-brand-hover sm:w-12"
 )
 
 const fieldClassName =
@@ -102,9 +97,12 @@ function HeroSection() {
                 />
               </label>
 
-              <button type="submit" className={searchButtonClassName}>
-                Search Jobs
-                <ArrowRightIcon className="size-5 transition-transform group-hover/button:translate-x-0.5" />
+              <button
+                type="submit"
+                aria-label="Search jobs"
+                className={searchButtonClassName}
+              >
+                <SearchIcon aria-hidden className="size-5" />
               </button>
             </div>
           </form>
