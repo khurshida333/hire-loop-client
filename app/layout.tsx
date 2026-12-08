@@ -28,7 +28,7 @@ export default function RootLayout({
         geist.variable
       )}
     >
-      <body>
+      <body className="bg-[#010103] text-white">
         <ThemeProvider>
           <SiteHeader />
           {children}
