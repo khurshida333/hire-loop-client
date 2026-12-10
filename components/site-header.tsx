@@ -2,8 +2,8 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { MenuIcon } from "lucide-react"
+import { usePathname, useRouter } from "next/navigation"
+import { LogOutIcon, MenuIcon } from "lucide-react"
 
 import logo from "@/app/images/logo.png"
 import { buttonVariants } from "@/components/ui/button"
@@ -17,12 +17,14 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
+import { signOut, useSession } from "@/lib/auth-client"
 import { cn } from "cn"
 
-const navItems = [
+const getNavItems = (role?: string) => [
   { label: "Browse Jobs", href: "/jobs" },
   { label: "Company", href: "/companies" },
   { label: "Pricing", href: "/pricing" },
+  { label: "Dashboard", href: `/dashboard/${role || "seeker"}` },
 ]
 
 const ctaClassName = cn(
@@ -53,6 +55,23 @@ function Brand({ className }: { className?: string }) {
 
 function SiteHeader() {
   const pathname = usePathname()
+  const router = useRouter()
+  const { data: session, isPending } = useSession()
+
+  const user = session?.user
+  const displayName = user?.name?.trim() || user?.email?.split("@")[0]
+  const navItems = getNavItems(user?.role)
+
+  async function handleSignOut() {
+    await signOut({
+      fetchOptions: {
+        onSuccess: () => {
+          router.push("/")
+          router.refresh()
+        },
+      },
+    })
+  }
 
   return (
     <header className="w-full bg-[#010103] px-4 pt-4 sm:px-6 lg:px-8 lg:pt-6 xl:px-[60px]">
@@ -87,15 +106,38 @@ function SiteHeader() {
             <span className="h-6 w-px bg-white/40" />
           </span>
 
-          <Link
-            href="/sign-in"
-            className="inline-flex h-[52px] items-center rounded-xl px-6 text-lg font-semibold text-brand transition-colors outline-none hover:bg-white/5 hover:text-brand focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            Sign In
-          </Link>
-          <Link href="/sign-up" className={cn(ctaClassName, "ml-1")}>
-            Get Started
-          </Link>
+          {isPending ? (
+            <div
+              aria-hidden
+              className="h-[52px] w-44 animate-pulse rounded-xl bg-white/5"
+            />
+          ) : user ? (
+            <div className="flex items-center gap-3 pl-2">
+              <span className="text-base font-medium text-white/90">
+                Welcome, <span className="font-semibold text-white">{displayName}</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex h-[52px] items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 text-sm font-medium text-white/80 transition-colors outline-none hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <LogOutIcon aria-hidden className="size-4" />
+                Sign out
+              </button>
+            </div>
+          ) : (
+            <>
+              <Link
+                href="/sign-in"
+                className="inline-flex h-[52px] items-center rounded-xl px-6 text-lg font-semibold text-brand transition-colors outline-none hover:bg-white/5 hover:text-brand focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                Sign In
+              </Link>
+              <Link href="/sign-up" className={cn(ctaClassName, "ml-1")}>
+                Get Started
+              </Link>
+            </>
+          )}
         </nav>
 
         <Sheet>
@@ -135,20 +177,44 @@ function SiteHeader() {
             </nav>
 
             <SheetFooter className="gap-3 border-t border-white/10 p-4">
-              <SheetClose
-                nativeButton={false}
-                render={<Link href="/sign-in" />}
-                className="inline-flex h-12 w-full items-center justify-center rounded-xl text-lg font-semibold text-brand transition-colors outline-none hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                Sign In
-              </SheetClose>
-              <SheetClose
-                nativeButton={false}
-                render={<Link href="/sign-up" />}
-                className={cn(ctaClassName, "w-full")}
-              >
-                Get Started
-              </SheetClose>
+              {isPending ? (
+                <div
+                  aria-hidden
+                  className="h-12 w-full animate-pulse rounded-xl bg-white/5"
+                />
+              ) : user ? (
+                <>
+                  <p className="px-1 text-center text-base font-medium text-white/90">
+                    Welcome,{" "}
+                    <span className="font-semibold text-white">{displayName}</span>
+                  </p>
+                  <SheetClose
+                    nativeButton={true}
+                    render={<button type="button" onClick={handleSignOut} />}
+                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] text-base font-medium text-white/90 transition-colors outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    <LogOutIcon aria-hidden className="size-4" />
+                    Sign out
+                  </SheetClose>
+                </>
+              ) : (
+                <>
+                  <SheetClose
+                    nativeButton={false}
+                    render={<Link href="/sign-in" />}
+                    className="inline-flex h-12 w-full items-center justify-center rounded-xl text-lg font-semibold text-brand transition-colors outline-none hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    Sign In
+                  </SheetClose>
+                  <SheetClose
+                    nativeButton={false}
+                    render={<Link href="/sign-up" />}
+                    className={cn(ctaClassName, "w-full")}
+                  >
+                    Get Started
+                  </SheetClose>
+                </>
+              )}
             </SheetFooter>
           </SheetContent>
         </Sheet>
