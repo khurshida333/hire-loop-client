@@ -62,7 +62,7 @@ function HeroSection() {
             className="mt-9 w-full"
           >
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-2 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:flex-row sm:items-center">
-              <label className={fieldClassName}>
+              <label className={cn(fieldClassName, "sm:flex-1")}>
                 <SearchIcon
                   aria-hidden
                   className="size-5 shrink-0 text-white/40"
