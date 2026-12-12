@@ -11,17 +11,18 @@ function isAccountRole(value: unknown): value is AccountRole {
   return accountRoles.includes(value as AccountRole)
 }
 
-const uri = `mongodb+srv://${process.env.DB_USERNAME}:${process.env.DB_PASSWORD}@cluster0.11lda7p.mongodb.net/?retryWrites=true&w=majority`
+const uri = `mongodb+srv://${encodeURIComponent(process.env.DB_USERNAME ?? "")}:${encodeURIComponent(process.env.DB_PASSWORD ?? "")}@cluster0.11lda7p.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`
 
 const globalForMongo = globalThis as unknown as {
   _mongoClient?: MongoClient
 }
+
 const client =
   globalForMongo._mongoClient ??
   new MongoClient(uri, {
     maxPoolSize: 10,
-    serverSelectionTimeoutMS: 15000,
-    connectTimeoutMS: 15000,
+    serverSelectionTimeoutMS: 20000,
+    connectTimeoutMS: 20000,
   })
 
 if (!globalForMongo._mongoClient) {
@@ -29,8 +30,6 @@ if (!globalForMongo._mongoClient) {
 }
 
 const db = client.db("hireloop_DB")
-
-
 
 export const auth = betterAuth({
   database: mongodbAdapter(db),
