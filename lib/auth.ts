@@ -16,12 +16,12 @@ const uri = `mongodb+srv://${process.env.DB_USERNAME}:${process.env.DB_PASSWORD}
 const globalForMongo = globalThis as unknown as {
   _mongoClient?: MongoClient
 }
-
 const client =
   globalForMongo._mongoClient ??
   new MongoClient(uri, {
     maxPoolSize: 10,
-    serverSelectionTimeoutMS: 5000,
+    serverSelectionTimeoutMS: 15000,
+    connectTimeoutMS: 15000,
   })
 
 if (!globalForMongo._mongoClient) {
@@ -29,6 +29,8 @@ if (!globalForMongo._mongoClient) {
 }
 
 const db = client.db("hireloop_DB")
+
+
 
 export const auth = betterAuth({
   database: mongodbAdapter(db),
