@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { fetchCompanyByEmail } from "@/lib/companies-api"
 import {
   ArrowRight,
   Building2,
@@ -12,88 +13,191 @@ import {
   Globe,
   MapPin,
 } from "lucide-react"
+import { useSession } from "@/lib/auth-client"
+import {
+  createJob,
+  updateJob,
+  type JobFrequency,
+  type JobRecord,
+  type JobType,
+} from "@/lib/jobs-api"
 
-export type JobFormValues = {
+export type JobFormState = {
   title: string
   companyName: string
   category: string
-  jobType: "Full-time" | "Part-time" | "Contract" | "Internship"
+  jobType: JobType
   isRemote: boolean
   location: string
   deadline: string
   minSalary: string
   maxSalary: string
-  frequency: "per hour" | "per month" | "per year"
+  frequency: JobFrequency
   responsibilities: string
   qualifications: string
 }
 
-const defaultValues: JobFormValues = {
-  title: "Frontend Developer",
-  companyName: "HirePulse Network",
+const emptyForm: JobFormState = {
+  title: "",
+  companyName: "",
   category: "Engineering & Tech",
   jobType: "Full-time",
   isRemote: true,
-  location: "New York, USA",
-  deadline: "05/30/2025",
-  minSalary: "25",
-  maxSalary: "40",
+  location: "",
+  deadline: "",
+  minSalary: "",
+  maxSalary: "",
   frequency: "per hour",
-  responsibilities:
-    "Showcase your commitment to delivering exceptional user interfaces and digital experiences. You will collaborate directly with systems designers and backend engineers to craft responsive, micro-interaction rich products.",
-  qualifications:
-    "• 3+ years of experience with React, TypeScript, and modern state architectures\n• Solid understanding of DOM performance and component-driven designs\n• Experience partnering closely with product teams and UI/UX designers",
+  responsibilities: "",
+  qualifications: "",
 }
 
-const jobTypes: JobFormValues["jobType"][] = [
-  "Full-time",
-  "Part-time",
-  "Contract",
-  "Internship",
-]
+function mapJobToForm(job?: JobRecord): JobFormState {
+  if (!job) return emptyForm
+  return {
+    title: job.title ?? "",
+    companyName: job.companyName ?? "",
+    category: job.category ?? "Engineering & Tech",
+    jobType: job.jobType ?? "Full-time",
+    isRemote: Boolean(job.isRemote),
+    location: job.location ?? "",
+    deadline: normalizeDateInput(job.deadline),
+    minSalary:
+      job.minSalary !== null && job.minSalary !== undefined
+        ? String(job.minSalary)
+        : "",
+    maxSalary:
+      job.maxSalary !== null && job.maxSalary !== undefined
+        ? String(job.maxSalary)
+        : "",
+    frequency: job.frequency ?? "per hour",
+    responsibilities: job.responsibilities ?? "",
+    qualifications: job.qualifications ?? "",
+  }
+}
+
+const jobTypes: JobType[] = ["Full-time", "Part-time", "Contract", "Internship"]
+function normalizeDateInput(value?: string | null): string {
+  if (!value) return ""
+  const trimmed = value.trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed
+
+  const parsed = new Date(trimmed)
+  if (Number.isNaN(parsed.getTime())) return ""
+
+  const year = parsed.getFullYear()
+  const month = String(parsed.getMonth() + 1).padStart(2, "0")
+  const day = String(parsed.getDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
 
 const inputSurface =
   "h-11 w-full rounded-xl border border-white/[0.06] bg-[#18191f] px-3.5 text-sm text-white placeholder:text-[#71717a] outline-none transition-colors focus:border-[#5c53fe]/70"
 
 export function RecruiterJobForm({
   mode,
-  initialValues = defaultValues,
+  jobId,
+  initialJob,
 }: {
   mode: "create" | "edit"
-  initialValues?: JobFormValues
+  jobId?: string
+  initialJob?: JobRecord
 }) {
   const router = useRouter()
-  const [form, setForm] = useState<JobFormValues>(initialValues)
+  const { data: session } = useSession()
+  const [form, setForm] = useState<JobFormState>(() => mapJobToForm(initialJob))
   const [isSaving, setIsSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const isCreate = mode === "create"
 
-  function updateField<K extends keyof JobFormValues>(
+  function updateField<K extends keyof JobFormState>(
     key: K,
-    value: JobFormValues[K]
+    value: JobFormState[K]
   ) {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (isSaving) return
+
+    setError(null)
     setIsSaving(true)
+
+    const payload = {
+      title: form.title.trim(),
+      companyName: form.companyName.trim(),
+      category: form.category,
+      jobType: form.jobType,
+      isRemote: form.isRemote,
+      location: form.location.trim(),
+      deadline: form.deadline.trim(),
+      minSalary: form.minSalary.trim() === "" ? null : Number(form.minSalary),
+      maxSalary: form.maxSalary.trim() === "" ? null : Number(form.maxSalary),
+      frequency: form.frequency,
+      responsibilities: form.responsibilities.trim(),
+      qualifications: form.qualifications.trim(),
+      ...(isCreate && session?.user?.id
+        ? { recruiterId: session.user.id }
+        : {}),
+    }
+
     try {
-      // Replace with your POST /jobs or PATCH /jobs/:id call
+      if (isCreate) {
+        await createJob(payload)
+      } else if (jobId) {
+        await updateJob(jobId, payload)
+      } else {
+        throw new Error("Missing job ID for update")
+      }
+
       router.push("/dashboard/recruiter/jobs")
       router.refresh()
-    } finally {
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not save job post. Try again."
+      )
       setIsSaving(false)
     }
   }
+  useEffect(() => {
+    const email = session?.user?.email?.trim().toLowerCase()
+    if (!isCreate || !email) return
 
+    let active = true
+
+    async function prefillCompanyInfo() {
+      try {
+        const company = await fetchCompanyByEmail(email!)
+        if (!active || !company) return
+
+        setForm((prev) => ({
+          ...prev,
+          companyName:
+            prev.companyName.trim() || (company.companyName ?? "").trim(),
+          location: prev.location.trim() || (company.headquarters ?? "").trim(),
+        }))
+      } catch {
+        // Leave fields editable if company profile isn't available
+      }
+    }
+
+    void prefillCompanyInfo()
+
+    return () => {
+      active = false
+    }
+  }, [isCreate, session?.user?.email])
   return (
     <form
       onSubmit={handleSubmit}
       className="min-h-svh bg-[#090a0d] px-6 py-8 text-white lg:px-10"
     >
       <div className="mx-auto max-w-[1060px] space-y-6">
-        {/* Breadcrumb + Page Header */}
+        {/* Header */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <nav
@@ -149,6 +253,15 @@ export function RecruiterJobForm({
           )}
         </div>
 
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-medium text-red-200"
+          >
+            {error}
+          </div>
+        )}
+
         {/* Section 1: Basic Information */}
         <section className="space-y-5 rounded-2xl border border-white/[0.06] bg-[#111216] p-6">
           <h2 className="flex items-center gap-2.5 text-sm font-semibold text-white">
@@ -198,10 +311,18 @@ export function RecruiterJobForm({
                   onChange={(e) => updateField("category", e.target.value)}
                   className={`${inputSurface} appearance-none pr-10`}
                 >
-                  <option value="Engineering & Tech">Engineering &amp; Tech</option>
-                  <option value="Design & Creative">Design &amp; Creative</option>
-                  <option value="Product & Strategy">Product &amp; Strategy</option>
-                  <option value="Marketing & Growth">Marketing &amp; Growth</option>
+                  <option value="Engineering & Tech">
+                    Engineering &amp; Tech
+                  </option>
+                  <option value="Design & Creative">
+                    Design &amp; Creative
+                  </option>
+                  <option value="Product & Strategy">
+                    Product &amp; Strategy
+                  </option>
+                  <option value="Marketing & Growth">
+                    Marketing &amp; Growth
+                  </option>
                 </select>
                 <ChevronDown className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-[#71717a]" />
               </div>
@@ -241,7 +362,6 @@ export function RecruiterJobForm({
             <span>2. Location, Compensation &amp; Timeline</span>
           </h2>
 
-          {/* Remote Toggle Row */}
           <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.05] bg-[#18191f] px-4 py-3.5">
             <div className="flex items-center gap-3">
               <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#5c53fe]/15 text-[#818cf8]">
@@ -296,17 +416,20 @@ export function RecruiterJobForm({
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-[#d4d4d8]">
+              <label
+                htmlFor="job-deadline"
+                className="block text-xs font-medium text-[#d4d4d8]"
+              >
                 Application Deadline (deadline)
               </label>
               <div className="relative">
                 <Calendar className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#71717a]" />
                 <input
-                  type="text"
+                  id="job-deadline"
+                  type="date"
                   value={form.deadline}
                   onChange={(e) => updateField("deadline", e.target.value)}
-                  placeholder="05/30/2025"
-                  className={`${inputSurface} pl-10`}
+                  className={`${inputSurface} pl-10 [color-scheme:dark]`}
                 />
               </div>
             </div>
@@ -325,6 +448,7 @@ export function RecruiterJobForm({
                   type="number"
                   value={form.minSalary}
                   onChange={(e) => updateField("minSalary", e.target.value)}
+                  placeholder="25"
                   className={`${inputSurface} pl-8`}
                 />
               </div>
@@ -342,6 +466,7 @@ export function RecruiterJobForm({
                   type="number"
                   value={form.maxSalary}
                   onChange={(e) => updateField("maxSalary", e.target.value)}
+                  placeholder="40"
                   className={`${inputSurface} pl-8`}
                 />
               </div>
@@ -355,10 +480,7 @@ export function RecruiterJobForm({
                 <select
                   value={form.frequency}
                   onChange={(e) =>
-                    updateField(
-                      "frequency",
-                      e.target.value as JobFormValues["frequency"]
-                    )
+                    updateField("frequency", e.target.value as JobFrequency)
                   }
                   className={`${inputSurface} appearance-none pr-10`}
                 >
@@ -388,7 +510,8 @@ export function RecruiterJobForm({
               required
               value={form.responsibilities}
               onChange={(e) => updateField("responsibilities", e.target.value)}
-              className="w-full rounded-xl border border-white/[0.06] bg-[#18191f] p-3.5 text-xs leading-relaxed text-[#e4e4e7] placeholder:text-[#71717a] outline-none transition-colors focus:border-[#5c53fe]/70"
+              placeholder="Describe the core responsibilities for this role..."
+              className="w-full rounded-xl border border-white/[0.06] bg-[#18191f] p-3.5 text-xs leading-relaxed text-[#e4e4e7] transition-colors outline-none placeholder:text-[#71717a] focus:border-[#5c53fe]/70"
             />
           </div>
 
@@ -402,7 +525,8 @@ export function RecruiterJobForm({
               required
               value={form.qualifications}
               onChange={(e) => updateField("qualifications", e.target.value)}
-              className="w-full rounded-xl border border-white/[0.06] bg-[#18191f] p-3.5 text-xs leading-relaxed text-[#e4e4e7] placeholder:text-[#71717a] outline-none transition-colors focus:border-[#5c53fe]/70"
+              placeholder="List required skills, experience, and qualifications..."
+              className="w-full rounded-xl border border-white/[0.06] bg-[#18191f] p-3.5 text-xs leading-relaxed text-[#e4e4e7] transition-colors outline-none placeholder:text-[#71717a] focus:border-[#5c53fe]/70"
             />
           </div>
         </section>

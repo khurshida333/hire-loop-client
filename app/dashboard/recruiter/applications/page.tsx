@@ -1,112 +1,24 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   Briefcase,
   ChevronRight,
   Clock,
   FileText,
+  Loader2,
   Mail,
   MapPin,
   Search,
   UserCheck,
 } from "lucide-react"
-
-type ApplicationStatus =
-  | "New"
-  | "Reviewing"
-  | "Interviewing"
-  | "Hired"
-  | "Rejected"
-
-type CandidateApplication = {
-  id: string
-  candidateName: string
-  email: string
-  initials: string
-  avatarBg: string
-  role: string
-  department: string
-  location: string
-  experience: string
-  dateApplied: string
-  matchScore: number
-  status: ApplicationStatus
-}
-
-const initialApplications: CandidateApplication[] = [
-  {
-    id: "app-1",
-    candidateName: "Julianne Moore",
-    email: "julianne.moore@example.com",
-    initials: "JM",
-    avatarBg: "bg-[#0e3a4c] text-[#38bdf8]",
-    role: "Senior Product Designer",
-    department: "Design",
-    location: "London, UK (Hybrid)",
-    experience: "6 years",
-    dateApplied: "Oct 24, 2023",
-    matchScore: 94,
-    status: "Interviewing",
-  },
-  {
-    id: "app-2",
-    candidateName: "Robert Downey",
-    email: "robert.downey@example.com",
-    initials: "RD",
-    avatarBg: "bg-[#1e293b] text-[#94a3b8]",
-    role: "Backend Engineer",
-    department: "Engineering",
-    location: "Remote (New York, USA)",
-    experience: "4 years",
-    dateApplied: "Oct 23, 2023",
-    matchScore: 89,
-    status: "New",
-  },
-  {
-    id: "app-3",
-    candidateName: "Emma Stone",
-    email: "emma.stone@example.com",
-    initials: "ES",
-    avatarBg: "bg-[#27272a] text-[#e4e4e7]",
-    role: "Marketing Lead",
-    department: "Marketing",
-    location: "Remote (EU/US)",
-    experience: "8 years",
-    dateApplied: "Oct 22, 2023",
-    matchScore: 91,
-    status: "Reviewing",
-  },
-  {
-    id: "app-4",
-    candidateName: "Chris Pratt",
-    email: "chris.pratt@example.com",
-    initials: "CP",
-    avatarBg: "bg-[#1f2937] text-[#d1d5db]",
-    role: "Product Manager",
-    department: "Product & Strategy",
-    location: "Berlin, Germany",
-    experience: "5 years",
-    dateApplied: "Oct 21, 2023",
-    matchScore: 76,
-    status: "Rejected",
-  },
-  {
-    id: "app-5",
-    candidateName: "Anya Taylor",
-    email: "anya.taylor@example.com",
-    initials: "AT",
-    avatarBg: "bg-[#231d38] text-[#a78bfa]",
-    role: "Frontend Developer",
-    department: "Engineering",
-    location: "Remote (New York, USA)",
-    experience: "4 years",
-    dateApplied: "Oct 20, 2023",
-    matchScore: 96,
-    status: "Hired",
-  },
-]
+import {
+  fetchApplications,
+  updateApplicationStatus,
+  type ApplicationRecord,
+  type ApplicationStatus,
+} from "@/lib/applications-api"
 
 const statusFilters: ("All" | ApplicationStatus)[] = [
   "All",
@@ -125,13 +37,78 @@ const statusBadgeStyles: Record<ApplicationStatus, string> = {
   Rejected: "border-[#ef4444]/35 bg-[#7f1d1d]/40 text-[#fca5a5]",
 }
 
+const avatarPalettes = [
+  "bg-[#0e3a4c] text-[#38bdf8]",
+  "bg-[#1e293b] text-[#94a3b8]",
+  "bg-[#27272a] text-[#e4e4e7]",
+  "bg-[#231d38] text-[#a78bfa]",
+]
+
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return "?"
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
+function getAvatarClass(seed: string) {
+  let hash = 0
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash + seed.charCodeAt(i)) % avatarPalettes.length
+  }
+  return avatarPalettes[hash]
+}
+
 export default function RecruiterApplicationsPage() {
-  const [applications, setApplications] =
-    useState<CandidateApplication[]>(initialApplications)
+  const [applications, setApplications] = useState<ApplicationRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedStatus, setSelectedStatus] = useState<
     "All" | ApplicationStatus
   >("All")
+
+  async function loadApplications() {
+    setLoading(true)
+    setError(null)
+    try {
+      const data = await fetchApplications()
+      setApplications(data)
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to load applications"
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+
+    async function init() {
+      try {
+        const data = await fetchApplications()
+        if (!active) return
+        setApplications(data)
+        setError(null)
+      } catch (err) {
+        if (!active) return
+        setError(
+          err instanceof Error ? err.message : "Failed to load applications"
+        )
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    void init()
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const filteredApplications = useMemo(() => {
     return applications.filter((item) => {
@@ -147,12 +124,31 @@ export default function RecruiterApplicationsPage() {
     })
   }, [applications, searchQuery, selectedStatus])
 
-  function handleStatusChange(id: string, nextStatus: ApplicationStatus) {
+  async function handleStatusChange(id: string, nextStatus: ApplicationStatus) {
+    if (updatingId) return
+    const previous = applications
+    setUpdatingId(id)
+    setError(null)
+
     setApplications((prev) =>
       prev.map((item) =>
-        item.id === id ? { ...item, status: nextStatus } : item
+        item._id === id ? { ...item, status: nextStatus } : item
       )
     )
+
+    try {
+      const updated = await updateApplicationStatus(id, nextStatus)
+      setApplications((prev) =>
+        prev.map((item) => (item._id === id ? updated : item))
+      )
+    } catch (err) {
+      setApplications(previous)
+      setError(
+        err instanceof Error ? err.message : "Failed to update candidate status"
+      )
+    } finally {
+      setUpdatingId(null)
+    }
   }
 
   const pipelineStats = [
@@ -210,6 +206,22 @@ export default function RecruiterApplicationsPage() {
           </div>
         </div>
 
+        {error && (
+          <div
+            role="alert"
+            className="flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-medium text-red-200"
+          >
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={loadApplications}
+              className="underline hover:text-white"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Summary Cards */}
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {pipelineStats.map((stat) => {
@@ -226,7 +238,7 @@ export default function RecruiterApplicationsPage() {
                   {stat.label}
                 </p>
                 <p className="mt-1 text-2xl font-bold tracking-tight text-white">
-                  {stat.value}
+                  {loading ? "—" : stat.value}
                 </p>
               </div>
             )
@@ -283,27 +295,41 @@ export default function RecruiterApplicationsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.05] text-xs">
-                {filteredApplications.length === 0 ? (
+                {loading ? (
                   <tr>
                     <td
                       colSpan={7}
-                      className="px-6 py-10 text-center text-sm text-[#8e929b]"
+                      className="px-6 py-12 text-center text-sm text-[#8e929b]"
                     >
-                      No applications match your current search or filter.
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="size-4 animate-spin text-[#818cf8]" />
+                        Loading applications from database...
+                      </span>
+                    </td>
+                  </tr>
+                ) : filteredApplications.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-6 py-12 text-center text-sm text-[#8e929b]"
+                    >
+                      {applications.length === 0
+                        ? "No candidate applications have been submitted yet."
+                        : "No applications match your current search or filter."}
                     </td>
                   </tr>
                 ) : (
                   filteredApplications.map((app) => (
                     <tr
-                      key={app.id}
+                      key={app._id}
                       className="transition-colors hover:bg-white/[0.02]"
                     >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <span
-                            className={`flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${app.avatarBg}`}
+                            className={`flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${getAvatarClass(app.candidateName)}`}
                           >
-                            {app.initials}
+                            {getInitials(app.candidateName)}
                           </span>
                           <div>
                             <p className="font-semibold text-white">
@@ -319,22 +345,32 @@ export default function RecruiterApplicationsPage() {
 
                       <td className="px-6 py-4">
                         <p className="font-medium text-white">{app.role}</p>
-                        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#71717a]">
-                          <MapPin className="size-3 shrink-0" />
-                          <span>{app.location}</span>
-                        </p>
+                        {app.location && (
+                          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#71717a]">
+                            <MapPin className="size-3 shrink-0" />
+                            <span>{app.location}</span>
+                          </p>
+                        )}
                       </td>
 
                       <td className="px-6 py-4 text-[#8e929b]">
-                        {app.experience}
+                        {app.experience || "—"}
                       </td>
 
                       <td className="px-6 py-4 text-[#8e929b]">
-                        {app.dateApplied}
+                        {app.createdAt
+                          ? new Date(app.createdAt).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })
+                          : "—"}
                       </td>
 
                       <td className="px-6 py-4 font-semibold text-[#a5b4fc]">
-                        {app.matchScore}%
+                        {typeof app.matchScore === "number"
+                          ? `${app.matchScore}%`
+                          : "—"}
                       </td>
 
                       <td className="px-6 py-4">
@@ -348,14 +384,15 @@ export default function RecruiterApplicationsPage() {
                       <td className="px-6 py-4 text-right">
                         <select
                           aria-label={`Change status for ${app.candidateName}`}
+                          disabled={updatingId === app._id}
                           value={app.status}
                           onChange={(e) =>
                             handleStatusChange(
-                              app.id,
+                              app._id,
                               e.target.value as ApplicationStatus
                             )
                           }
-                          className="h-8 rounded-lg border border-white/[0.08] bg-[#18191f] px-2.5 text-[11px] font-medium text-white outline-none transition-colors focus:border-[#5c53fe]"
+                          className="h-8 rounded-lg border border-white/[0.08] bg-[#18191f] px-2.5 text-[11px] font-medium text-white outline-none transition-colors focus:border-[#5c53fe] disabled:opacity-50"
                         >
                           <option value="New">New</option>
                           <option value="Reviewing">Reviewing</option>
